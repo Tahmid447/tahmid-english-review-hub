@@ -39,7 +39,19 @@ assert(read('_headers').includes('/src/*\n  Cache-Control: no-cache'));
 assert(read('_headers').includes('/teacher\n  Cache-Control: no-store'));
 const config = read("src/config.js");
 assert(config.includes('NATURAL_SPEECH_URL = "https://speech.tahmidenglishhub.dpdns.org/api/natural-speech"'));
-assert(config.includes("https://ycmybggetemkhorkhfnf.supabase.co"));
+if (release.syntheticPreview) {
+  assert.equal(config.includes('supabase.co'),false);
+  assert(!read('_headers').includes('supabase.co'));
+  assert(read('_headers').includes("form-action 'none'"));
+  assert(read('src/supabase.js').includes('hana@example.invalid'));
+  assert(!read('src/supabase.js').includes('fetch('));
+  assert(!read('src/music-policy.js').includes('fetch('));
+  assert(!read('src/reset-password.js').includes('createClient'));
+} else {
+  assert(config.includes("https://ycmybggetemkhorkhfnf.supabase.co"));
+  assert(!read('src/supabase.js').includes('hana@example.invalid'));
+  assert(!read('index.html').includes('架空の例文のみ'));
+}
 assert(read("_headers").includes("connect-src 'self' https://speech.tahmidenglishhub.dpdns.org"));
 assert(read("src/audio.js").includes('NATURAL_SPEECH_URL.startsWith(`${SUPABASE_URL}/functions/`)'));
 assert(read("src/lesson.js").includes("lessonPathMatch"), "Nested lessons must read the displayed route.");

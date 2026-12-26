@@ -1,3 +1,11 @@
+# Working handoff — personal lesson journey (preview only)
+
+Branch `codex/personal-lesson-journey` from main `a6629b1`. Owner requires review before any production change. No migration, live account write, Worker, email, DNS or production deployment. Read-only ledger check matched the 16 entries below.
+
+Home and My Page use existing note journey/overview and scoped curriculum progress for today's practice. Café warm-up and collection recall are ungraded. Teacher insights can prepare an unsaved same-learner warm-up from current points and missed questions. Quick Import flags answer problems.
+
+Only this exact CF_PAGES_BRANCH swaps in synthetic data, disables real auth and blocks Supabase via CSP. Preview paths: /?guest=1, /, /my-page, /my-page?practice=due#practice, /teacher?studio=insights. Use fictional text only. Speech still uses the existing Worker. Local checks: test-today, test-recall, test-teacher-prep, teacher i18n, learner platform, learning experience, Cloudflare output and Chrome learner/teacher flows. Real authenticated saves, physical devices and production rollout remain out of scope.
+
 # Working handoff — October 7, 2026
 
 ## October 7 - Cross-level practice collection and lesson links (published)

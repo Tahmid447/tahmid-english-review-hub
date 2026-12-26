@@ -72,6 +72,11 @@ function stampPublicAssets(directory) {
     if (stamped !== text) fs.writeFileSync(file, stamped);
   }
 }
+if (process.env.CF_PAGES_BRANCH === 'codex/personal-lesson-journey') {
+  const {prepareReview} = await import('./preview-journey/prepare.mjs');
+  prepareReview(dist);
+  release.syntheticPreview = true;
+}
 stampPublicAssets(dist);
 fs.writeFileSync(releasePath, `${JSON.stringify(release, null, 2)}\n`);
 console.log("Cloudflare Pages output prepared; pronunciation runs on Cloudflare Workers.");

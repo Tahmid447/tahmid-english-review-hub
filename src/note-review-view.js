@@ -41,21 +41,27 @@ export function mountPointReviews(root,{note,reviews=[],api,student,focus,onChan
  drawSummary();return {dirty:()=>pending>0,dispose(){disposed=true;}};
 }
 
-export function journeyMarkup(data,{teacher=false,name=id=>id}={}) {
+export function journeyMarkup(data,{teacher=false,name=id=>id,showNext=true}={}) {
  const t=data.totals,days=data.days||[],max=Math.max(1,...days.map(d=>Number(d.points)+Number(d.practice)));
  const activeDays=days.filter(d=>Number(d.points)+Number(d.practice)>0).length;
- const note=data.notes?.find(n=>n.next_revisit)||data.notes?.find(n=>n.next_point)||data.notes?.find(n=>n.next_practice);
+ const note=showNext&&(data.notes?.find(n=>n.next_revisit)||data.notes?.find(n=>n.next_point)||data.notes?.find(n=>n.next_practice));
  const metrics=[['Opened · 開いたノート',t.opened,t.lessons],['Got it · 分かったポイント',t.understood,t.learning_total],['Practice done · 練習完了',t.practice_completed,t.practice_total],['Review again · 要復習',t.revisit,null]];
  return `<div class="ln-journey-heading"><div><span class="ln-micro">LESSON NOTE JOURNEY · ノートの学習記録</span><h2>${teacher?'Small steps, made visible.':'Your English is taking shape.'}</h2></div><span>${activeDays} / 7 active days · 学習した日</span></div><dl class="ln-journey-metrics">${metrics.map(([label,value,total])=>`<div><dt>${label}</dt><dd>${e(value)}${total!==null?`<small> / ${e(total)}</small>`:''}</dd></div>`).join('')}</dl><div class="ln-journey-detail"><figure class="ln-week-chart"><figcaption>Last 7 days · 最近7日間 <small>${e(data.timezone)}</small></figcaption><div class="ln-week-bars">${days.map(d=>`<div><div class="ln-day-bar" role="img" aria-label="${e(d.day)}: ${d.points} learning points, ${d.practice} practice questions"><span class="ln-day-points" style="height:${100*Number(d.points)/max}%"></span><span class="ln-day-practice" style="height:${100*Number(d.practice)/max}%"></span></div><strong>${Number(d.points)+Number(d.practice)}</strong><time datetime="${e(d.day)}">${e(d.day.slice(5).replace('-','/'))}</time></div>`).join('')}</div><p class="ln-chart-key"><span>Learning points · ポイント</span><span>Practice interactions · 練習</span></p></figure><div class="ln-journey-next">${!teacher&&note?`<span class="ln-micro">YOUR NEXT SMALL STEP · 次の一歩</span><h3>${e(note.title)}</h3><p>${note.next_revisit?'A point you wanted to revisit. · もう一度確認したいポイント':note.next_point?'One learning point is a good start. · ひとつのポイントから始めよう':'Put it into practice. · 練習で使ってみよう'}</p><a class="ln-button" href="${e(noteHref(note.id,note.next_revisit||note.next_point||note.next_practice))}">${note.next_revisit?'Review again · 復習する':'Continue · 続きから'} →</a>`:`<h3>${teacher?'A clearer picture of learning.':'Every small step counts.'}</h3><p>${t.lessons?'Got it records confidence. Practice results show how it went. · 「分かった」は自己申告、練習結果は別に記録します。':'Your published Lesson Notes will appear here. · 公開されたノートの学習記録がここに届きます。'}</p>`}<p class="ln-journey-caption">${t.practice_checked?`${t.practice_correct} / ${t.practice_checked} latest checked answers correct · 最新の採点結果`:'No checked answers yet · 採点済みの回答はまだありません'}</p></div></div><p class="ln-journey-caption">Opening a note does not mark it understood. The chart counts each point or practice question once per day; retries also count as practice. · 開いただけでは理解済みになりません。同じ項目は1日1回で集計します。</p>${teacher?`<div class="ln-learner-journeys">${(data.learners||[]).map(l=>`<article><div><h3>${e(name(l.student_id))}</h3><p>${l.understood} / ${l.learning_total} Got it · ${l.revisit} Review again</p><progress max="${Math.max(1,l.learning_total)}" value="${l.understood}" aria-label="Learning points understood"></progress><small>${l.practice_completed} / ${l.practice_total} practice done · ${l.last_active_at?e(stamp(l.last_active_at)):'No recorded review yet · まだ確認の記録はありません'}</small></div><a class="ln-button" href="/teacher?studio=notes&student=${e(l.student_id)}">Lesson Notes →</a></article>`).join('')}</div>`:''}`;
 }
 
-export function mountJourney(host,{api,teacher=false,profiles=[],name=id=>id}={}) {
+export function mountJourney(host,{api,teacher=false,profiles=[],name=id=>id,onJourney,renderTeacherPlan,showNext=true}={}) {
  let disposed=false,request=0;
  host.classList.add('ln-journey');host.innerHTML=`<div class="ln-journey-toolbar">${teacher?`<label class="ln-journey-filter">Learner · 生徒<select><option value="">All learners · 全員</option>${profiles.map(p=>`<option value="${e(p.user_id)}">${e(name(p.user_id))}</option>`).join('')}</select></label>`:''}<button type="button" class="ln-button" data-refresh-journey title="Refresh learning progress · 学習記録を更新" aria-label="Refresh learning progress · 学習記録を更新">↻</button></div><div data-journey-content></div>`;
  const content=host.querySelector('[data-journey-content]');
  const load=async()=>{const token=++request;content.innerHTML='<p role="status">Loading learning journey… · 学習記録を読み込み中…</p>';
-  try{const data=await api.journey({teacher,studentId:host.querySelector('select')?.value||null});if(!disposed&&token===request)content.innerHTML=journeyMarkup(data,{teacher,name});}
-  catch(error){if(disposed||token!==request)return;content.innerHTML=`<p role="status">${e(noteError(error))}</p><button type="button" class="ln-button">Retry · 再試行</button>`;content.querySelector('button').onclick=()=>void load();}
+  const studentId=host.querySelector('select')?.value||null;
+  try{
+   const data=await api.journey({teacher,studentId});
+   if(disposed||token!==request)return;
+   content.innerHTML=(teacher&&renderTeacherPlan?renderTeacherPlan(data,studentId):'')+journeyMarkup(data,{teacher,name,showNext});
+   onJourney?.(data);
+  }
+  catch(error){if(disposed||token!==request)return;onJourney?.(null);content.innerHTML=`<p role="status">${e(noteError(error))}</p><button type="button" class="ln-button">Retry · 再試行</button>`;content.querySelector('button').onclick=()=>void load();}
  };
  host.querySelector('select')?.addEventListener('change',()=>void load());host.querySelector('[data-refresh-journey]').onclick=()=>void load();void load();return {refresh:load,dispose(){disposed=true;request++;}};
 }

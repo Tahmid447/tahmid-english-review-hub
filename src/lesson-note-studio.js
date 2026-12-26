@@ -1,13 +1,14 @@
 import {lessonQuickPrompt} from './lesson-note-model.js';
 import {watchNoteUpdates,eventLabels} from './note-updates.js?v=20260915-practice';
 import {createImportImageQueue,importImageMetadata} from './note-import-images.js';
-import {PRACTICE_TYPES,isPractice} from './note-practice-model.js?v=20260915-practice';
+import {PRACTICE_TYPES,isPractice,questionId,sameQuestion} from './note-practice-model.js?v=20260915-practice';
+import {isLearningPoint,pointReview,pointTitle} from './note-review-model.js';
 import {teacherPracticeMarkup} from './note-practice-view.js?v=20260915-practice';
 import {richTextMarkup} from './note-rich-text.js?v=20260915-practice';
 import {confirmNoteAction} from './note-dialog.js?v=20260915-practice';
 import { escapeHTML as e } from './store.js?v=20260911-mobile2';
 import { createNoteApi, noteError } from './lesson-note-api.js?v=20260915-practice';
-import { BLOCK_TYPES, PERMISSIONS, METADATA_FIELDS, autoImportLessonDate, applyLessonImport, duplicateNoteDraft, newBlock, newNote, moveItem, clone, importLessonText, dateLabel } from './lesson-note-model.js?v=20260915-practice';
+import { BLOCK_TYPES, PERMISSIONS, METADATA_FIELDS, autoImportLessonDate, applyLessonImport, duplicateNoteDraft, newBlock, newId, newNote, moveItem, clone, importLessonText, dateLabel } from './lesson-note-model.js?v=20260915-practice';
 import { mountNoteView, contentMarkup, cardMarkup, changeSnapshot, lazyPrivateImages, noteButton as button, noteStatus as statusMarkup, openImageViewer } from './lesson-note-view.js?v=20260915-practice';
 import {teacherPointMarkup} from './note-review-view.js';
 
@@ -17,6 +18,131 @@ const lines=value=>value.split('\n').map(v=>v.trim()).filter(Boolean);
 const selectField=(key,label,value,options,scope='block')=>`<label>${e(label)}<select data-${scope}-field="${key}">${options.map(([v,name])=>`<option value="${v}" ${v===value?'selected':''}>${e(name)}</option>`).join('')}</select></label>`;
 const checkbox=(key,label,value,scope='block')=>`<label class="ln-check"><input type="checkbox" data-${scope}-field="${key}" ${value?'checked':''}><span>${e(label)}</span></label>`;
 const time=value=>new Date(value).toLocaleString();
+
+// The existing journey RPC returns up to 100 published, teacher-scoped notes.
+// Prioritise explicit review needs and distribute suggestions across learners.
+export function teacherPlanMarkup(data,studentId,name) {
+ const priority=n=>Number(n.revisit>0)+Number(n.practice_review>0);
+ const seen=new Set();
+ const notes=(data.notes||[]).filter(n=>n.id&&n.student_id&&(!studentId||n.student_id===studentId)
+  &&!n.deleted_at&&(!n.status||n.status==='published')&&(n.learning_total||n.practice_total))
+  .sort((a,b)=>priority(b)-priority(a)||String(b.lesson_date).localeCompare(String(a.lesson_date)))
+  .filter(n=>{
+   if(studentId)return true;
+   if(seen.has(n.student_id))return false;
+   seen.add(n.student_id);return true;
+  }).slice(0,3);
+ if(!notes.length)return '';
+ return `<section class="ln-prep"><div class="ln-prep-head"><h3>Next lesson · 次回のレッスン準備</h3>
+  <small>${studentId?'Selected learner · 選択中の生徒':'Choose a learner above to see more · 生徒別に絞り込めます'}</small></div>
+  <ul>${notes.map(n=>{
+   const reasons=[];
+   if(n.revisit>0)reasons.push(`${n.revisit} marked “Review again” · もう一度`);
+   if(n.practice_review>0)reasons.push(`${n.practice_review} practice items to revisit · 要復習の問題`);
+   if(!reasons.length)reasons.push(n.viewed_at?'Use it in a new situation · 別の場面で使う':'Introduce it together · 一緒に始める');
+   const query=new URLSearchParams({studio:'notes',student:n.student_id,note:n.id,view:'activity'});
+   return `<li><div><small>${e(name(n.student_id))} · ${e(n.lesson_date)}</small><strong>${e(n.title)}</strong>
+    <span>${e(reasons.join(' / '))}</span></div><a class="ln-button" href="/teacher?${e(query)}">Plan warm-up · 導入を準備 →</a></li>`;
+  }).join('')}</ul></section>`;
+}
+
+// Use only current snapshots. No annotations, responses, files or personal
+// settings from the source note are carried over to a warm-up.
+export function warmUpItems({note,block_reviews=[],practice_attempts=[]},teacherId) {
+ if(!teacherId||note?.teacher_id!==teacherId||!note.student_id||note.status!=='published'||note.deleted_at)return [];
+ const owned=row=>row.student_id===note.student_id&&row.note_id===note.id;
+ const reviews=block_reviews.filter(owned),attempts=practice_attempts.filter(owned);
+ const points=[],questions=[],extensions=[];
+ for(const block of note.content_json.blocks){
+  if(isLearningPoint(block)){
+   const state=pointReview(block,reviews)?.state;
+   if(state==='revisit')points.push({block,reason:'Learner requested review · もう一度'});
+   else extensions.push({block,reason:state==='understood'?'Apply a familiar point · 分かった内容を応用':'Try together · 一緒に練習'});
+  }else if(isPractice(block)){
+   const attempt=attempts.find(a=>a.question_id===questionId(block)&&a.block_id===block.id&&sameQuestion(a.question_snapshot,block));
+   if(attempt?.is_correct===false)questions.push({block,reason:'Check the last answer · 前回の誤答を確認'});
+   else if(attempt?.self_check_status==='review')questions.push({block,reason:'Learner requested review · もう一度'});
+   else extensions.push({block,reason:attempt?.completed?'Try a variation · 応用に挑戦':'Try together · 一緒に練習'});
+  }
+ }
+ // Balance student requests and checked answers when both are available.
+ const queue=[points[0],questions[0],...points.slice(1),...questions.slice(1)].filter(Boolean);
+ return queue.length?queue.slice(0,3):extensions.slice(0,1);
+}
+
+export function warmUpDraft(detail,teacherId) {
+ const items=warmUpItems(detail,teacherId);
+ if(!items.length)throw new Error('No current teaching points or questions. · 対象の教材がありません。');
+ const draft=newNote(detail.note.student_id);
+ draft.title=Array.from(`Warm-up · ${detail.note.title}`).slice(0,180).join('');
+ draft.focus='Try the review together, then use one idea in your own words. 一緒に復習したら、自分のことを英語で伝えてみましょう。';
+ draft.content_json.blocks=items.map(({block})=>{
+  const copy=clone(block);
+  copy.id=newId();
+  if(isPractice(copy))copy.questionId=newId();
+  delete copy.assetId;
+  copy.displayOptions={...copy.displayOptions,studentEditable:false};
+  return copy;
+ });
+ const lead=items[0].block;
+ const [englishText,japaneseSupport]={
+  comparison:['Think of two situations. What would you say in each one? Use both expressions from the comparison.',
+   '二つの場面を想像し、比べた表現を一つずつ使って、相手に何と言うか考えましょう。'],
+  pronunciation:['Use the sound we practised in a sentence about yourself. Say it slowly, then at a natural pace.',
+   '練習した音を含む文で自分のことを伝えましょう。ゆっくり言ってから、自然な速さで言ってみてください。'],
+  grammar_point:['Use today’s pattern to share one true thing about yourself. Then ask your teacher a related question.',
+   '今日の文型で自分について一つ伝えましょう。続けて、同じ話題で先生に質問しましょう。'],
+ }[lead.type]||['Imagine a conversation with a friend. Use one expression from the review and add a follow-up question.',
+  '友だちと話す場面を想像し、復習した表現を一つ使って、続けて質問しましょう。'];
+ draft.content_json.blocks.push({...newBlock('short_answer'),englishText,japaneseSupportMode:'short',japaneseSupport,
+  hint:'Picture who you are speaking to. Say your answer aloud before writing it.'});
+ return draft;
+}
+
+// Match review_note_practice: choice keys can be a letter or the choice
+// itself, and free responses can have several valid answers.
+const choiceText=value=>value.trim().replace(/[’‘]/g,"'").replace(/[“”]/g,'"')
+ .replace(/\s+/g,' ').replace(/[.!?。]+$/,'').toLowerCase();
+export function importPracticeChecks(blocks) {
+ const checks=[];
+ blocks.forEach((b,i)=>{
+  if(!isPractice(b))return;
+  const check=(field,message)=>checks.push({i,field,message});
+  if(!b.englishText?.trim())check('englishText','Add a question · 設問を入力');
+  if(b.type==='sentence_reorder'&&(b.items?.length||0)<2)check('items','Add at least two tiles · 語句を2つ以上入力');
+  if(b.type==='multiple_choice'){
+   const options=b.choices||[],key=b.answerKey?.trim()||'';
+   if(options.length<2||options.some(v=>!v.trim()))check('choices','Add at least two complete choices · 選択肢を2つ以上入力');
+   else if(new Set(options.map(choiceText)).size<options.length)check('choices','Check duplicate choices · 選択肢の重複を確認');
+   if(!key)check('answerKey','No automatic scoring without a key · 自動採点には正解を入力');
+   else if(options.filter((v,i)=>key.toUpperCase()===String.fromCharCode(65+i)||choiceText(v)===choiceText(key)).length!==1)
+    check('answerKey','Match one choice by letter or text · 正解が1つの選択肢に一致するか確認');
+  }
+  if(['sentence_reorder','fill_in_blank','japanese_to_english_practice','error_correction'].includes(b.type)
+    &&!b.answerKey?.trim()&&!b.acceptedAnswers?.some(a=>a.trim()))
+   check('answerKey','No automatic scoring without a key · 自動採点には正解を入力');
+ });
+ return checks;
+}
+
+function showImportChecks(host,blocks) {
+ const checks=importPracticeChecks(blocks);
+ host.hidden=!blocks.some(isPractice);
+ if(host.hidden)return;
+ host.innerHTML=`<strong role="status">${checks.length
+  ?`Practice checks · 確認事項 ${checks.length}`
+  :'Practice structure checked · 練習問題の形式を確認しました'}</strong>
+  ${checks.map(({i,field,message})=>button(`#${i+1} · ${e(message)} →`,`data-check-index="${i}" data-check-field="${field}"`)).join('')}`;
+ const preview=host.closest('.ln-import-preview');
+ host.querySelectorAll('[data-check-index]').forEach(link=>link.onclick=()=>{
+  const editor=preview.querySelectorAll('[data-editor-block]')[Number(link.dataset.checkIndex)];
+  editor.closest('[data-import-edit]').closest('details').open=true;
+  editor.open=true;
+  const field=editor.querySelector(`[data-block-field="${link.dataset.checkField}"]`);
+  field.focus({preventScroll:true});field.scrollIntoView({block:'center'});
+ });
+}
+
 function readBlockField(block,control) {
  const key=control.dataset.blockField,value=control.type==='checkbox'?control.checked:control.value;
  if(key==='audio')block.pronunciation={...block.pronunciation,enabled:value};
@@ -49,12 +175,13 @@ function editorBlock(b,index,assets) {
 export function mountLessonNoteStudio(root,{client,teacherId,profiles=[],studentId='',noteId='',initialTab='content',createNew=false,onCount=()=>{}}) {
  const api=createNoteApi(client);let disposed=false,request=0,note=null,detail=null,dirty=false,saving=false,busy=false,view=null,imagesDispose=()=>{},activeTab=initialTab,filterStudent=studentId,filterStatus='all',filterQuery='',offset=0,rows=[],dialogs=[],undoBlock=null;const assetDrafts=new Map();
  let lastNotice='',duplicateSourceTitle='',dateTouched=false,cardOverview=[],imageNotice={id:'',message:''};const importImages=createImportImageQueue();
+ let warmUpSource='';
  const emptyDetail=(assets=[])=>({assets,annotations:[],suggestions:[],comments:[],revisions:[],activity:[],review_status:[],practice_attempts:[]});
  const stopUpdates=watchNoteUpdates(client,teacherId,async()=>{
   try{const notices=await api.notifications({unreadOnly:false});if(disposed)return;onCount(notices.filter(n=>n.unread).length);
    if(!note?.id||!root.querySelector('[data-editor-panel]'))return;
    const latest=notices.find(n=>n.note_id===note.id)?.updated_at||'';if(!latest||latest===lastNotice)return;lastNotice=latest;
-   if(activeTab==='activity'&&!dirty&&!busy&&!assetDrafts.size&&!root.querySelector('textarea:focus,input:focus')&&!root.querySelector('[data-teacher-comment] textarea')?.value){const y=window.scrollY;await reloadDetail();window.scrollTo({top:y,behavior:'instant'});}
+   if(canRefreshActivity()){const y=window.scrollY;if(await reloadDetail({automatic:true}))window.scrollTo({top:y,behavior:'instant'});}
    else if(!root.querySelector('[data-live-note-update]')){const bar=document.createElement('div');bar.className='ln-live-update';bar.dataset.liveNoteUpdate='';bar.innerHTML='New learner activity · 生徒の更新があります '+button('Refresh activity · 更新を表示','data-refresh-live');root.prepend(bar);bar.querySelector('button').onclick=event=>void run(event.target,async()=>{cleanRequired();activeTab='activity';await reloadDetail();});}
   }catch{/* Visible manual controls remain usable; the next foreground poll retries. */}
  });
@@ -75,6 +202,7 @@ export function mountLessonNoteStudio(root,{client,teacherId,profiles=[],student
  }
  async function library({append=false}={}) {
   if(!append&&!canLeave())return;const token=++request;clearViews();note=null;detail=null;dirty=false;duplicateSourceTitle='';importImages.clear();assetDrafts.clear();rememberRoute();
+  warmUpSource='';
   if(!append){offset=0;rows=[];root.innerHTML=`<div class="ln-studio-heading"><div><p class="ln-kicker">YOUR TEACHING, MADE PERSONAL</p><h2>Lesson Notes · 個別レッスンノート</h2><p>Turn today’s lesson into something your learner can return to.</p></div><div class="ln-actions">${button('Activity inbox · 更新通知','data-inbox')}${button('+ Create lesson note · 作成','data-create class="ln-primary"')}</div></div><div class="ln-filter-bar">${selectField('student','Learner · 生徒',filterStudent,[['','All learners · すべての生徒'],...profiles.map(p=>[p.user_id,person(p.user_id)])],'filter')}${selectField('status','Status · 状態',filterStatus,[['all','All notes · すべて'],['draft','Drafts · 下書き'],['published','Published · 公開中'],['archived','Archived · 保管中'],['trash','Trash · ゴミ箱']],'filter')}<label>Search loaded notes · 読み込んだノートを検索<input data-search-note type="search" value="${e(filterQuery)}" placeholder="Title, topic or summary · タイトル・テーマ"></label></div><p role="status" data-studio-status>Loading… · 読み込み中…</p><div class="ln-cards" data-notes-list></div>${button('Load more · さらに表示','data-load-more hidden')}`;
    root.querySelector('[data-create]').onclick=startNote;
    root.querySelector('[data-inbox]').onclick=()=>void inbox();
@@ -123,6 +251,12 @@ export function mountLessonNoteStudio(root,{client,teacherId,profiles=[],student
   clearViews();
   root.innerHTML=`<div class="ln-editor-heading"><div><p class="ln-kicker">PRIVATE TEACHING NOTEBOOK</p><h2>${note.id?e(note.title):'Create a lesson note · ノートを作成'}</h2></div>${button('← All notes · 一覧へ','data-back-list')}</div><div class="ln-editor-toolbar"><span class="ln-state">${e(note.deleted_at?'TRASH · ゴミ箱':note.status.toUpperCase())} · ${note.id?`v${note.version}`:'New'}</span><div class="ln-actions">${button(note.status==='published'?'Unpublish to draft · 公開を取り下げる':'Save draft · 下書き保存','data-save="draft"')}${button(note.status==='published'?'Update published note · 公開内容を更新':'Publish · 生徒に公開','data-save="published"')}${button('Student View · 生徒プレビュー','data-editor-tab="preview"')}</div><p class="ln-status" role="status" data-save-status>${dirty?'Unsaved changes · 未保存の変更':note.id?'All changes saved · 保存済み':'Only the selected learner can see a published note. · 公開後、選択した生徒だけに表示されます。'}</p></div><nav class="ln-studio-nav" aria-label="Lesson note editor sections">${[['content','Content · 教材'],['media','Images · 画像'],['preview','Preview · 表示確認'],['activity','Student activity · 生徒の更新'],['history','History · 履歴']].map(([key,name])=>button(name,`data-editor-tab="${key}" aria-pressed="${activeTab===key}"`)).join('')}</nav><div data-editor-panel></div>`;
   root.querySelector('[data-back-list]').onclick=()=>void library();
+  if(warmUpSource&&!note.id){
+   const notice=document.createElement('p');
+   notice.className='ln-status';notice.setAttribute('role','status');
+   notice.textContent=`Warm-up for ${person(note.student_id)} · ${warmUpSource} から作成した未保存の教材です。元のノートと学習記録はそのままです。`;
+   root.querySelector('.ln-editor-toolbar').after(notice);
+  }
   if(duplicateSourceTitle&&note.status==='draft'){
    const notice=document.createElement('p');notice.className='ln-status';notice.setAttribute('role','status');notice.dataset.copyNotice='';
    notice.textContent=copyNotice();
@@ -165,7 +299,7 @@ export function mountLessonNoteStudio(root,{client,teacherId,profiles=[],student
  function renderContent(){
   const panel=root.querySelector('[data-editor-panel]');
   panel.innerHTML=`<div class="ln-editor-meta">${selectField('student_id','Learner · 生徒',note.student_id,[['','Choose learner · 生徒を選んでください'],...profiles.map(p=>[p.user_id,person(p.user_id)])],'note')}${inputField('lesson_date','Lesson date · レッスン日',note.lesson_date,{type:'date'})}<div class="ln-wide">${inputField('title','Lesson title · タイトル',note.title,{max:180})}</div><div class="ln-wide">${inputField('summary','A short introduction · 短い概要',note.summary,{rows:2,max:1200})}</div><div class="ln-wide">${inputField('focus','Today’s Focus — always visible · 今日のポイント（常に表示）',note.focus,{rows:2,max:2000})}</div><div class="ln-wide">${inputField('tags','Topics — comma separated · テーマ（カンマ区切り）',note.tags.join(', '),{max:600})}</div></div><div class="ln-editor-layout"><div><div class="ln-studio-heading"><div><h3>Build the lesson · 教材を組み立てる</h3><p>English first. Japanese only where it helps.</p></div>${button('↳ Quick Import · 一括取り込み','data-import')}</div><div data-block-list></div><div class="ln-add-block"><label>Add a teaching block · 教材ブロック<select data-block-type>${Object.entries(BLOCK_TYPES).map(([key,[name]])=>`<option value="${key}">${e(name)}</option>`).join('')}</select></label>${button('+ Add block · 追加','data-add-block')}</div>${button('Undo last removal · 削除を戻す',`data-undo ${undoBlock?'':'hidden'}`)}</div><aside class="ln-editor-sidebar"><details open><summary><strong>Learner permissions · 生徒の権限</strong></summary><p>Each notebook has its own settings. Personal notes never replace your teaching content.</p><div class="ln-permission-grid">${Object.entries(PERMISSIONS).map(([key,[label]])=>checkbox(key,label,note[key],'note')).join('')}</div><p>Direct editing also requires permission on each individual block. Every edit keeps a previous version.<br>直接編集にはブロックごとの許可も必要です。変更前の版を残します。</p></details>${note.id?`<hr><div class="ln-actions">${button('Duplicate note · ノートを複製','data-duplicate-note')}${note.status==='archived'?button('Delete to Trash · ゴミ箱に削除','data-trash-note'):button('Archive safely · 保管する','data-archive-note')}</div>`:''}</aside></div>`;
-  const student=panel.querySelector('[data-note-field=student_id]');student.disabled=Boolean(note.id);
+  const student=panel.querySelector('[data-note-field=student_id]');student.disabled=Boolean(note.id||warmUpSource);
   panel.querySelectorAll('[data-note-field]').forEach(control=>control.oninput=()=>{
    const key=control.dataset.noteField;note[key]=control.type==='checkbox'?control.checked:key==='tags'?control.value.split(',').map(s=>s.trim()).filter(Boolean).slice(0,12):control.value;setDirty();
    if(key==='lesson_date')dateTouched=true;
@@ -231,9 +365,11 @@ export function mountLessonNoteStudio(root,{client,teacherId,profiles=[],student
   const actions=dialog.querySelector('.ln-actions');actions.classList.add('ln-import-actions');dialog.append(actions);
   images.querySelector('input').onchange=event=>{try{staged.add([...event.target.files],imported?.metadata.title||note.title);renderImportImages(images.querySelector('[data-import-images]'),staged,()=>{});}catch(error){dialog.querySelector('[role=status]').textContent=noteError(error);}finally{event.target.value='';}};
   document.body.append(dialog);dialogs.push(dialog);dialog.onclose=()=>{if(!transferred)staged.clear();dialog.remove();};dialog.querySelector('[data-close]').onclick=()=>dialog.close();
-  dialog.querySelector('.ln-import-text').oninput=()=>{imported=null;dialog.querySelector('[data-apply]').disabled=true;dialog.querySelector('.ln-import-preview').replaceChildren();};
+  dialog.querySelector('.ln-import-text').oninput=()=>{imported=null;dialog.querySelector('[data-apply]').disabled=true;dialog.querySelector('.ln-import-preview').replaceChildren();dialog.querySelector('[role=status]').textContent='';};
   dialog.querySelector('[data-parse]').onclick=()=>{
    try{
+    importDateEdited=false;
+    if(!dialog.querySelector('.ln-import-text').value.trim())throw new Error('Paste the lesson text first. · 教材を貼り付けてください。');
     imported=importLessonText(dialog.querySelector('.ln-import-text').value,{referenceDate:note.lesson_date||newNote().lesson_date});
     const preview=dialog.querySelector('.ln-import-preview'),practice=imported.blocks.filter(isPractice).length;
     dialog.querySelector('[role=status]').textContent=`${imported.blocks.length-practice} teaching blocks · 教材 / ${practice} practice questions · 練習問題\n${imported.warnings.join('\n')}`;
@@ -241,16 +377,30 @@ export function mountLessonNoteStudio(root,{client,teacherId,profiles=[],student
      const existing=Array.isArray(note[key])?note[key].join(', '):note[key]||'',value=Array.isArray(imported.metadata[key])?imported.metadata[key].join(', '):imported.metadata[key];
      return `<div>${inputField(key,label,value,{scope:'import',type:key==='lesson_date'?'date':'text',rows:key==='summary'||key==='focus'?2:0,max})}<small>${imported.explicitFields.includes(key)?'From pasted text · 入力テキストより':key==='lesson_date'?'Suggested date · 日付候補':'Suggested from lesson · 教材から作成'}</small>${key==='lesson_date'?'<p class="ln-import-current" data-imported-date></p>':''}${existing.trim()?`<p class="ln-import-current">Current · 現在：${e(key==='lesson_date'?dateLabel(existing):existing)}</p>${checkbox(key,'Replace this field · この項目を置き換える',key==='lesson_date'&&autoImportLessonDate(note,imported,dateTouched),'replace')}`:''}</div>`;
     }).join('')}</div><h3>Content & practice · 教材と練習</h3><div data-import-content></div><details><summary>Edit imported blocks · 取り込むブロックを編集</summary><div data-import-edit>${imported.blocks.map((b,i)=>editorBlock(b,i,[])).join('')}</div></details>`;
-    const paint=()=>{preview.querySelector('[data-imported-date]').textContent=`Imported · 取り込み後：${imported.metadata.lesson_date?dateLabel(imported.metadata.lesson_date):'Choose a date · 日付を選択'}`;preview.querySelector('[data-import-content]').innerHTML=contentMarkup({...newNote(),...imported.metadata,content_json:{schemaVersion:1,blocks:imported.blocks}},{mode:'support',controls:false});};paint();
+    const checks=document.createElement('section');checks.className='ln-import-checks';preview.prepend(checks);
+    const paint=()=>{
+     const keepDate=preview.querySelector('[data-replace-field=lesson_date]:not(:checked)');
+     const date=keepDate?note.lesson_date:imported.metadata.lesson_date;
+     preview.querySelector('[data-imported-date]').textContent=`After import · 取り込み後：${date?dateLabel(date):'Choose a date · 日付を選択'}`;
+     preview.querySelector('[data-import-content]').innerHTML=contentMarkup({...newNote(),...imported.metadata,content_json:{schemaVersion:1,blocks:imported.blocks}},{mode:'support',controls:false});
+     showImportChecks(checks,imported.blocks);
+    };paint();
+    preview.querySelector('[data-replace-field=lesson_date]')?.addEventListener('change',paint);
     preview.querySelectorAll('[data-import-field]').forEach(control=>control.oninput=()=>{const key=control.dataset.importField;imported.metadata[key]=key==='tags'?control.value.split(/[,、]/).map(t=>t.trim()).filter(Boolean):control.value;if(key==='lesson_date')importDateEdited=true;paint();});
     preview.querySelectorAll('[data-editor-block]').forEach(el=>{
      const block=imported.blocks.find(b=>b.id===el.dataset.editorBlock);el.open=false;
      el.querySelector('.ln-block-tools').remove();el.querySelectorAll('[data-block-image-file],[data-block-image-alt],[data-block-image-upload]').forEach(c=>c.closest('label')?.remove()||c.remove());
-     el.querySelectorAll('[data-block-field]').forEach(control=>control.oninput=()=>{readBlockField(block,control);paint();});
+     el.querySelectorAll('[data-block-field]').forEach(control=>control.oninput=()=>{
+      readBlockField(block,control);
+      el.querySelector('[data-block-summary]').textContent=pointTitle(block).slice(0,90);
+      paint();
+     });
     });
     dialog.querySelector('[data-apply]').disabled=false;
+    const summary=dialog.querySelector('[role=status]');summary.tabIndex=-1;
+    summary.focus({preventScroll:true});summary.scrollIntoView({block:'start'});
    }
-   catch(error){dialog.querySelector('[role=status]').textContent=noteError(error);}
+   catch(error){imported=null;dialog.querySelector('[data-apply]').disabled=true;dialog.querySelector('[role=status]').textContent=noteError(error);}
   };
   dialog.querySelector('[data-apply]').onclick=()=>{if(!imported)return;try{
    if(importImages.items.length+staged.items.length>6)throw new Error('Save the pending images before adding more. · 追加する前に未保存の画像を保存してください。');staged.validate();
@@ -270,7 +420,16 @@ export function mountLessonNoteStudio(root,{client,teacherId,profiles=[],student
   panel.querySelectorAll('[data-preview-size]').forEach(btn=>btn.onclick=()=>{size=btn.dataset.previewSize;panel.querySelectorAll('[data-preview-size]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));resize();});draw();
  }
  function requireSaved(panel){if(!note.id){panel.innerHTML='<div class="ln-empty"><h2>Give this lesson a home.</h2><p>Choose a learner and save a draft first. · 生徒を選び、先に下書きを保存してください。</p></div>';return false;}return true;}
- async function reloadDetail(){const data=await api.detail(note.id,{teacher:true});if(disposed)return;detail=data;note=clone(data.note);dirty=false;renderEditor();}
+ function canRefreshActivity(){
+  return activeTab==='activity'&&!dirty&&!busy&&!assetDrafts.size
+   &&!root.querySelector('textarea:focus,input:focus')&&!root.querySelector('[data-teacher-comment] textarea')?.value;
+ }
+ async function reloadDetail({automatic=false}={}){
+  const token=request,data=await api.detail(note.id,{teacher:true});
+  // A pending inbox refresh must never overwrite an unsaved warm-up or reply.
+  if(disposed||token!==request||(automatic&&!canRefreshActivity()))return false;
+  detail=data;note=clone(data.note);dirty=false;renderEditor();return true;
+ }
  function cleanRequired(assetId=''){if(dirty)throw new Error('Save the text and permission changes first. · 教材と権限の変更を先に保存してください。');if(!assetId&&assetDrafts.size)throw new Error('Save the image details first. · 画像の説明を先に保存してください。');}
  function renderCopyImages(panel){
   const assets=detail.assets;
@@ -316,6 +475,27 @@ export function mountLessonNoteStudio(root,{client,teacherId,profiles=[],student
   const panel=root.querySelector('[data-editor-panel]');if(!requireSaved(panel))return;
   panel.innerHTML=`<div class="ln-studio-heading"><div><h3>Student activity · 生徒の更新</h3><p>${e(person(note.student_id))} · ${e(dateLabel(note.lesson_date))}</p><p>${detail.review_status?.[0]?.reviewed_version>=note.version?'✓ Learner reviewed this version · 生徒がこの版を復習済み':'Review not completed · まだ復習済みではありません'}</p></div>${button('Mark notifications read · 通知を確認済みに','data-ack')}</div><h3>Practice progress · 練習の進捗</h3>${teacherPracticeMarkup(note,detail.practice_attempts)}<h3>Suggested edits · 修正の提案</h3><div>${detail.suggestions.map(s=>`<article class="ln-suggestion" data-suggestion-id="${e(s.id)}"><span class="ln-state">${e(s.status)}</span><p class="ln-status">${e(time(s.created_at))}</p><div class="ln-before-after"><div><span class="ln-micro">BEFORE</span>${changeSnapshot(s.original_content)}</div><div><span class="ln-micro">AFTER</span>${changeSnapshot(s.proposed_content)}</div></div>${s.status==='pending'?`<div class="ln-actions">${button('Accept · 採用','data-decision="accepted"')}${button('Reject · 不採用','data-decision="rejected"')}${button('Resolve without change · 変更せず完了','data-decision="resolved"')}</div>`:''}</article>`).join('')||'<p class="ln-empty-small">No suggestions yet. · まだ提案はありません。</p>'}</div><h3>Personal annotations · 生徒のメモ</h3>${detail.annotations.map(a=>`<article class="ln-history-entry"><small>${a.block_id?e(note.content_json.blocks.find(b=>b.id===a.block_id)?.englishText?.slice(0,70)||'Block removed from current version · 過去のブロック'):'Whole lesson · レッスン全体'} · ${e(time(a.updated_at))}</small><p class="ln-rich-preview">${richTextMarkup(a.body,a.body_format)}</p></article>`).join('')||'<p class="ln-empty-small">No annotations yet. · まだメモはありません。</p>'}<h3>Student attachments · 生徒の添付</h3><div class="ln-gallery">${detail.assets.filter(a=>a.uploader_role==='student'&&a.state==='ready').map(a=>`<figure><button class="ln-image-open" data-student-image="${e(a.id)}"><img data-private-thumb="${e(a.thumbnail_path)}" alt="${e(a.alt_text)}" loading="lazy"></button><figcaption><strong>${e(person(a.uploader_id))}</strong><small>${e(time(a.created_at))}</small><p>${e(a.caption)}</p>${button('Remove attachment · 添付を外す',`data-teacher-remove-image="${e(a.id)}"`)}</figcaption></figure>`).join('')}</div><h3>Comments · コメント</h3>${detail.comments.map(c=>`<article class="ln-comment"><small>${e(c.actor_id===teacherId?'Teacher · 先生':person(c.actor_id))} · ${e(time(c.created_at))}</small><p>${e(c.body)}</p></article>`).join('')||'<p class="ln-empty-small">No comments yet. · まだコメントはありません。</p>'}<form data-teacher-comment><label>Reply to learner · 生徒にコメント<textarea maxlength="4000" required rows="3"></textarea></label><button type="submit" class="ln-button">Post comment · 送信</button>${statusMarkup()}</form><details><summary>Audit trail · 操作履歴</summary>${detail.activity.map(a=>`<p class="ln-history-entry"><strong>${e(a.action_type.replaceAll('_',' '))}</strong><br><small>${e(a.actor_role==='teacher'?'Teacher':person(a.actor_id))} · ${e(time(a.updated_at))}${a.entity_key?` · ${e(a.entity_key)}`:''}</small></p>`).join('')}</details>`;
   panel.querySelector('.ln-studio-heading').insertAdjacentHTML('afterend',teacherPointMarkup(note,detail.block_reviews));
+  const items=warmUpItems(detail,teacherId);
+  if(items.length&&profiles.some(p=>p.user_id===note.student_id)){
+   const plan=document.createElement('section');plan.className='ln-prep';
+   plan.innerHTML=`<div class="ln-prep-head"><h3>Warm-up for ${e(person(note.student_id))} · 次回の導入</h3>
+    <small>${items.length} + 1 speaking prompt · 最後に自分の言葉で</small></div>
+    <ul>${items.map(({block,reason})=>`<li><div><small>${e(reason)}</small><strong>${e(pointTitle(block))}</strong></div></li>`).join('')}</ul>
+    <div class="ln-prep-footer">${button('Prepare draft · 下書きを作る','data-warm-up class="ln-primary"')}
+     <small>Opens in the editor. Nothing is saved or sent. · 保存や送信は行いません。</small></div>`;
+   panel.querySelector('.ln-studio-heading').after(plan);
+   plan.querySelector('[data-warm-up]').onclick=()=>{
+    if(busy||dirty||assetDrafts.size||panel.querySelector('[data-teacher-comment] textarea')?.value){
+     const message='Save your changes and finish your comment first. · 先に変更の保存とコメントの確認をお願いします。';
+     plan.querySelector('.ln-prep-footer small').textContent=message;return;
+    }
+    const draft=warmUpDraft(detail,teacherId);
+    ++request;warmUpSource=note.title;filterStudent=draft.student_id;note=draft;
+    detail=emptyDetail();dirty=true;dateTouched=false;duplicateSourceTitle='';undoBlock=null;
+    importImages.clear();activeTab='content';rememberRoute();renderEditor();
+    root.querySelector('[data-note-field=title]').focus();
+   };
+  }
   panel.querySelectorAll('[data-decision]').forEach(btn=>btn.onclick=()=>void run(btn,async()=>{cleanRequired();await api.reviewSuggestion(btn.closest('[data-suggestion-id]').dataset.suggestionId,btn.dataset.decision,note.version);await reloadDetail();}));
   let unread=true;const ack=panel.querySelector('[data-ack]');void api.notifications({unreadOnly:false}).then(rows=>{if(ack.isConnected){unread=rows.some(r=>r.note_id===note.id&&r.unread);ack.textContent=unread?'Mark read · 確認済みにする':'Mark unread · 未読に戻す';}}).catch(showError);ack.onclick=event=>void run(event.target,async()=>{await api.setRead(note.id,!unread);unread=!unread;ack.textContent=unread?'Mark read · 確認済みにする':'Mark unread · 未読に戻す';void refreshInboxCount();});
   panel.querySelectorAll('[data-teacher-remove-image]').forEach(btn=>btn.onclick=()=>void run(btn,async()=>{cleanRequired();if(!await confirmNoteAction('Remove this learner attachment from the page? · 生徒の添付をページから外しますか？'))return;await api.assetChange(btn.dataset.teacherRemoveImage,{archive:true},note.version);await reloadDetail();}));

@@ -128,3 +128,31 @@ body:has(.ln-lightbox[open]){overflow:hidden;}.ln-image-pan{overscroll-behavior:
 .ln-practice h3 { font-size:22px; letter-spacing:0; }
 @media(max-width:700px){.ln-reading-controls{margin-left:0;width:100%;}.ln-back-top{right:14px;bottom:calc(16px + env(safe-area-inset-bottom));}.ln-import-image{grid-template-columns:1fr;}.ln-import-image>img{height:180px;}.ln-import-actions{bottom:-21px;gap:6px;}.ln-import-actions .ln-button{flex:1 1 130px;}.ln-practice h3{font-size:20px;}}
 @media print{.ln-back-top,.ln-reader-jumps{display:none!important;}.ln-reading-block>*{display:block!important;}}
+
+/* Teacher's planning list and Quick Import field checks. */
+.ln-prep,.ln-import-dialog .ln-import-checks {
+ margin:16px 0 26px;padding:clamp(16px,2.4vw,26px);
+ border:1px solid var(--line,#d9e3df);border-radius:18px;
+ background:color-mix(in srgb,var(--paper,#fff) 94%,var(--teal,#277f79));
+ color:var(--ink,#173342);line-height:1.55;overflow-wrap:anywhere;
+}
+.ln-prep-head,.ln-prep-footer,.ln-prep li {
+ display:flex;align-items:center;justify-content:space-between;gap:12px 20px;
+}
+.ln-prep-head,.ln-prep-footer {flex-wrap:wrap;}
+.ln-prep-head h3 {font:inherit;font-size:19px;font-weight:750;letter-spacing:0;margin:0;}
+.ln-prep small {display:block;font-size:13px;color:var(--ink-soft,#566675);}
+.ln-prep ul {margin:12px 0 0;padding:0;list-style:none;}
+.ln-prep li {margin:0;padding:14px 0;border-top:1px solid var(--line,#d9e3df);}
+.ln-prep li:last-child {padding-bottom:0;}
+.ln-prep li>div {min-width:0;flex:1;}
+.ln-prep li strong {display:block;font-size:16px;margin:4px 0;}
+.ln-prep li span {font-size:14px;color:var(--teal,#247365);}
+.ln-prep-footer {margin-top:18px;justify-content:flex-start;}
+.ln-import-dialog .ln-import-checks {display:grid;gap:10px;font-size:15px;}
+.ln-import-dialog .ln-import-checks .ln-button {text-align:left;justify-content:flex-start;}
+.ln-import-dialog .ln-import-preview textarea {scroll-margin-bottom:145px;}
+@media(max-width:640px){
+ .ln-prep li {flex-direction:column;align-items:stretch;}
+ .ln-prep .ln-button {width:100%;}
+}

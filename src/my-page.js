@@ -11,15 +11,28 @@ import { createNoteApi } from './lesson-note-api.js?v=20260915-practice';
 import {mountJourney} from './note-review-view.js';
 import {mountPracticeCollection} from './practice-collection.js';
 import {PRACTICE_CATEGORIES} from './practice-collection-model.js';
-import { createSectionAwareness, learnerNextActions, nextActionsMarkup } from './learning-overview.js';
+import { createSectionAwareness } from './learning-overview.js';
+import { loadRecallSummary, planToday, todayMarkup } from './today.js';
 import './study-music.js?v=20260911-mobile2';
 const $ = selector => document.querySelector(selector);
-const nextHost=document.createElement('section');nextHost.id='memberNext';nextHost.className='hub-next';nextHost.setAttribute('aria-label','Continue your learning · 次の学習');$('.member-tabs').after(nextHost);
+const todayTab=document.createElement('button');
+todayTab.type='button';todayTab.dataset.panel='today';todayTab.dataset.studentFeature='show_dashboard';
+todayTab.textContent='Today · 今日の練習';
+$('.member-tabs').prepend(todayTab);
+const nextHost=document.createElement('section');
+nextHost.id='memberNext';nextHost.setAttribute('aria-label','Today · 今日の練習');
+$('.member-tabs').after(nextHost);
+let journeyData, recallSummary, recallFailed=false, recallRequest=0;
 const journeyHost=document.createElement('section');journeyHost.hidden=true;nextHost.after(journeyHost);let journeyView;
 const practiceTab=document.createElement('button');practiceTab.type='button';practiceTab.dataset.panel='practice';practiceTab.dataset.studentFeature='show_progress';practiceTab.textContent='My practice · 学習コレクション';practiceTab.setAttribute('aria-pressed','false');$('[data-panel=favorites]').before(practiceTab);
 const practiceHost=document.createElement('section');practiceHost.id='panel-practice';practiceHost.className='member-panel';practiceHost.hidden=true;$('#panel-favorites').before(practiceHost);let practiceView;
-window.addEventListener('pagehide',event=>{if(!event.persisted){journeyView?.dispose();practiceView?.dispose();}});
-window.addEventListener('pageshow',event=>{if(event.persisted)void practiceView?.refresh();});
+window.addEventListener('pagehide',event=>{
+  if(event.persisted) document.documentElement.hidden=true;
+  else {journeyView?.dispose();practiceView?.dispose();}
+});
+window.addEventListener('pageshow',event=>{
+  if(event.persisted) location.reload(); // Reverify access before restoring private progress.
+});
 for(const [selector,id] of [['.member-note-tab','noteCount'],['[data-panel=personal]','personalCount']]){const badge=document.createElement('span');badge.id=id;badge.className='hub-section-count';$(selector).append(badge);}
 const client = getStudentClient();
 let session, profile, access;
@@ -43,20 +56,24 @@ document.querySelectorAll('[data-preference]').forEach(control=>control.onchange
   const result=await saveUserSettings(settings,{expectedUserId:session?.user?.id});
   $('#preferenceStatus').textContent=result.saved?'Saved to your account. · アカウントに保存しました。':'Saved on this browser. Online sync will need another try. · このブラウザに保存しました。オンライン保存はもう一度お試しください。';
 });
-onSettingsChange(renderPreferences);renderPreferences();
+onSettingsChange(()=>{renderPreferences();renderNext();});renderPreferences();
 function showPanel(key) {
-  if (!document.querySelector(`[data-panel="${key}"]`) || document.querySelector(`[data-panel="${key}"]`).hidden) key='profile';
+  const tab=document.querySelector(`[data-panel="${key}"]`);
+  if(!tab||tab.hidden||tab.dataset.studentHidden==='true') key='profile';
   document.querySelectorAll('[data-panel]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.panel===key)));
   document.querySelectorAll('.member-panel').forEach(panel=>panel.hidden=panel.id!==`panel-${key}`);
-  nextHost.hidden=key!=='profile';
-  journeyHost.hidden=key!=='profile'||!journeyView;
-  history.replaceState(null,'',`#${key}`);
+  nextHost.hidden=key!=='today';
+  journeyHost.hidden=!journeyView || key!==(featureAllowed(access,'show_dashboard')?'today':'profile');
+  const target=new URL(location.href);
+  if(key!=='practice')target.searchParams.delete('practice');
+  target.hash=key;history.replaceState(null,'',target);
   if(key==='favorites') void renderFavorites();
   if(key==='practice'&&!practiceView)practiceView=mountPracticeCollection(practiceHost,{allowedCategories:Object.keys(PRACTICE_CATEGORIES).filter(c=>featureAllowed(access,`show_${c}`))});
   if(key==='personal'&&awareness)markVisiblePersonal();
 }
 document.querySelectorAll('[data-panel]').forEach(button=>button.onclick=()=>showPanel(button.dataset.panel));
-window.addEventListener('hashchange',()=>{const key=location.hash.slice(1);if(['profile','announcements','favorites','settings','personal','practice'].includes(key))showPanel(key);});
+const panels=['today','profile','announcements','favorites','settings','personal','practice'];
+window.addEventListener('hashchange',()=>{const key=location.hash.slice(1);if(access&&panels.includes(key))showPanel(key);});
 document.querySelectorAll('[data-category]').forEach(button=>button.onclick=()=>{
   favoriteCategory=button.dataset.category;
   document.querySelectorAll('[data-category]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));
@@ -150,15 +167,34 @@ function renderNext() {
  const cards=featureAllowed(access,'show_homework')?personalCards.filter(c=>!c.source_note_id&&awareness.unread('personal',c)):[];
  const counts={noticeCount:notices.length,personalCount:cards.length,noteCount:Number(noteOverview.new_notes||0)+Number(noteOverview.updated_notes||0)};
  for(const [id,count] of Object.entries(counts)){const badge=$(`#${id}`);if(badge){badge.hidden=!count;badge.textContent=count?String(count):'';badge.setAttribute('aria-label',`${count} new or updated · 新着・更新`);}}
- const actions=learnerNextActions({notes:noteOverview.notes,announcements:notices,cards}),host=$('#memberNext');
- host.innerHTML=`<div class="hub-next-heading"><h2>Continue your learning · 次の学習</h2></div>${nextActionsMarkup(actions)}<nav class="hub-learning-links" aria-label="Learning shortcuts · 学習への移動"><a href="/my-page/notes">Lesson Notes · ノート一覧 →</a><a href="#favorites">Review saved phrases · 保存した表現を復習 →</a></nav>${!actions.length?`<p class="hub-next-empty">${!sourcesLoaded||overviewLoading?'Loading updates… · 更新を読み込み中…':overviewError||sourcesError?'Some updates could not load. · 一部の更新を読み込めませんでした。':'Your learning space is up to date. · 新しい更新はありません。'}</p>`:''}${overviewError?'<p class="ln-status" role="status">Lesson updates could not load. · ノートの更新を取得できませんでした。 <button type="button" data-retry-overview>Retry · 再試行</button></p>':''}`;
- host.querySelector('[data-retry-overview]')?.addEventListener('click',()=>void refreshOverview());
+ const host=nextHost;
+ if(!featureAllowed(access,'show_dashboard')){host.replaceChildren();return;}
+ const actions=planToday({userId:session.user.id,settings:access.settings,overview:noteOverview,journey:journeyData,recall:recallSummary,announcements:notices,cards});
+ const links=featureAllowed(access,'show_homework')?'<a href="/my-page/notes">Lesson Notes · ノート一覧 →</a>':'';
+ const error=overviewError||recallFailed||sourcesError;
+ host.innerHTML=todayMarkup(actions,{mode:getSettings().languageMode})+
+   `<nav class="hub-learning-links" aria-label="Learning shortcuts · 学習メニュー">${links}<a href="#favorites">Saved English · お気に入り →</a></nav>`+
+   (error?'<p role="status">Some updates could not load. · 一部の更新を読み込めませんでした。 <button type="button" class="quiet-btn" data-retry-overview>Retry · 再試行</button></p>':'');
+ host.querySelector('[data-retry-overview]')?.addEventListener('click',()=>{
+   if(sourcesError){location.reload();return;}
+   void refreshOverview();void refreshRecall();
+ });
  host.querySelectorAll('[data-next-notice]').forEach(link=>link.onclick=event=>{event.preventDefault();showPanel('announcements');openAnnouncement(link.dataset.nextNotice);});
+}
+async function refreshRecall() {
+ if(!session?.user||!featureAllowed(access,'show_dashboard'))return;
+ const token=++recallRequest;
+ try{
+   const result=await loadRecallSummary(client,fetchAllQueryRows,session.user.id,access.settings);
+   if(token!==recallRequest)return;
+   recallSummary=result;recallFailed=false;
+ }catch{if(token!==recallRequest)return;recallSummary=null;recallFailed=true;}
+ renderNext();
 }
 async function refreshOverview() {
  if(overviewLoading||!session?.user||!featureAllowed(access,'show_homework'))return;
  overviewLoading=true;
- try{noteOverview=await createNoteApi(client).overview();overviewError=false;}catch{overviewError=true;}finally{overviewLoading=false;renderNext();}
+ try{noteOverview=await createNoteApi(client).overview();overviewError=false;}catch{noteOverview={notes:[]};overviewError=true;}finally{overviewLoading=false;renderNext();}
 }
 window.addEventListener('lesson-note-inbox',()=>void refreshOverview());
 function renderProfile() {
@@ -212,13 +248,21 @@ try {
   else{
     const results=await Promise.all([getStudentProfile(),getStudentMembership(),loadStudentAccess()]);
     if(results[0].error || !results[0].profile)throw new Error('Please complete your profile on Home. · ホームでプロフィールを入力してください。');
-    profile=results[0].profile;access=results[2];awareness=createSectionAwareness(session.user.id);applyStudentFeatureVisibility(access);
+    profile=results[0].profile;access=results[2];
+    applyStudentFeatureVisibility(access);
+    if(!access.authenticated||access.session?.user?.id!==session.user.id||!featureAllowed(access,'account_enabled'))
+      throw new Error('This learning space is unavailable. · 現在マイページを開けません。');
+    awareness=createSectionAwareness(session.user.id);
     if(!Object.keys(PRACTICE_CATEGORIES).some(c=>featureAllowed(access,`show_${c}`)))practiceTab.hidden=true;
     $('#memberPlan').textContent=`${planFor(results[1].membership?.plan_tier || 'free').name} · Your learning space · あなたの学習スペース`;
     renderProfile();$('#memberWorkspace').hidden=false;$('#memberStatus').textContent='';renderPreferences();
-    showPanel(['profile','announcements','favorites','settings','personal','practice'].includes(location.hash.slice(1))?location.hash.slice(1):'profile');
-    void refreshOverview();
-    if(featureAllowed(access,'show_homework')&&featureAllowed(access,'show_progress')){journeyHost.hidden=location.hash!=='#profile';journeyView=mountJourney(journeyHost,{api:createNoteApi(client)});}
+    showPanel(panels.includes(location.hash.slice(1))?location.hash.slice(1):'today');
+    nextHost.innerHTML='<p role="status">Preparing your practice… · 今日の練習を準備中…</p>';
+    void refreshOverview();void refreshRecall();
+    if(featureAllowed(access,'show_homework')&&featureAllowed(access,'show_progress')){
+      journeyHost.hidden=location.hash!==(featureAllowed(access,'show_dashboard')?'#today':'#profile');
+      journeyView=mountJourney(journeyHost,{api:createNoteApi(client),showNext:!featureAllowed(access,'show_dashboard'),onJourney(data){journeyData=data;renderNext();}});
+    }
     const [notices,cards,saved]=await Promise.all([featureAllowed(access,'show_announcements')?fetchStudentAnnouncements():Promise.resolve({data:[]}),client.from('review_personal_cards').select('*').eq('student_id',session.user.id).eq('active',true).order('created_at',{ascending:false}),client.from('review_personal_card_favorites').select('card_id').eq('student_id',session.user.id)]);
     sourcesLoaded=true;sourcesError=Boolean(notices.error||cards.error||saved.error);
     if(notices.error)$('#announcementList').textContent='Please reload to view announcements. · お知らせは再読み込みしてご確認ください。';else renderAnnouncements(notices.data || []);

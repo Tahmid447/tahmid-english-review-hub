@@ -1,4 +1,6 @@
 import { maybeShowWelcomeOffer } from "./experience.js?v=20260911-mobile2";
+import { loadRecallSummary, planToday, todayMarkup } from './today.js';
+import { mountCafe } from './cafe-practice.js';
 import {
   applyThemePreference,
   getAllLessonProgress,
@@ -13,6 +15,7 @@ import {
 import { loadPublishedLessons } from "./data.js?v=20260911-mobile2";
 import {
   getStudentClient,
+  fetchAllQueryRows,
   getStudentMembership,
   getStudentProfile,
   getStudentSession,
@@ -91,6 +94,41 @@ let pendingSettingsUserId;
 let currentMembership = null;
 let currentProfile = null;
 let currentHubAccess = null;
+const homePlan = document.querySelector('#todayHome');
+const homeGreeting = document.querySelector('#homeGreeting');
+let planGeneration = 0;
+let homeActions;
+window.addEventListener('pagehide',event=>{
+  if(event.persisted && authSession?.user) document.documentElement.hidden=true;
+});
+window.addEventListener('pageshow',event=>{
+  if(event.persisted) location.reload();
+});
+
+function drawHomePlan() {
+  if (!homePlan) return;
+  const member = Boolean(authSession?.user);
+  const name = member && (currentProfile?.first_name || currentProfile?.display_name);
+  homeGreeting.textContent = name ? t(`Welcome back, ${name}`,`${name}さん、おかえりなさい`) : 'TAHMID ENGLISH CLUB';
+  document.querySelector('#visitorIntro').hidden = member;
+  homePlan.hidden = !member;
+  homePlan.innerHTML = member && homeActions ? todayMarkup(homeActions,{mode:currentLanguage(),home:true}) : '';
+  if(member && !homeActions) homePlan.textContent=t('Preparing your practice…','今日の練習を準備中…');
+}
+
+async function loadHomePlan(access) {
+  const userId=authSession?.user?.id, token=++planGeneration;
+  if(!homePlan || !userId || access.session?.user?.id!==userId || !featureAllowed(access,'show_dashboard')) return;
+  const client=getStudentClient(), settings=access.settings;
+  const notebook = settings.show_homework ? import('./lesson-note-api.js').then(({createNoteApi})=>{
+    const api=createNoteApi(client);
+    return settings.show_progress?api.journey():api.overview();
+  }) : null;
+  const [notes,recall]=await Promise.allSettled([notebook,loadRecallSummary(client,fetchAllQueryRows,userId,settings)]);
+  if(token!==planGeneration || authSession?.user?.id!==userId || access!==currentHubAccess)return;
+  homeActions=planToday({userId,settings,recall:recall.value,[settings.show_progress?'journey':'overview']:notes.value});
+  drawHomePlan();
+}
 
 function element(tag, options = {}, children = []) {
   const node = document.createElement(tag);
@@ -147,6 +185,7 @@ async function activateStorageScope(session) {
   setStorageUser(userId);
 
   if (scopeChanged) {
+    planGeneration++;homeActions=null;currentProfile=null;drawHomePlan();
     remoteAttempts = [];
     remoteAssignments = [];
     remotePersonalLessons = [];
@@ -339,6 +378,7 @@ function bindSettings() {
   });
   onSettingsChange((settings) => {
     applySettings(settings);
+    drawHomePlan();
     if (visibleLessons.length) renderLessonGrid();
     if (authSession) {
       updatePersonalMetrics();
@@ -983,11 +1023,11 @@ async function refreshProfileCompletion() {
     currentProfile = null;
     return;
   }
+  const userId=authSession.user.id;
   const result = await getStudentProfile();
+  if(authSession?.user?.id!==userId)return;
   currentProfile = result.profile;
-  const greeting = document.querySelector("#homeGreeting");
-  if (greeting && currentProfile) greeting.textContent = t(`Welcome back, ${currentProfile.first_name || currentProfile.display_name}.`, `${currentProfile.first_name || currentProfile.display_name}さん、おかえりなさい。`);
-  document.querySelectorAll('[data-my-page-link]').forEach(link => { link.href = "/my-page"; });
+  drawHomePlan();
   const required = ["first_name", "last_name", "age_group", "native_language", "english_level"];
   const incomplete = required.some((key) => !String(currentProfile?.[key] || "").trim());
   const requiresGoogleGate = incomplete && isGoogleSession(authSession);
@@ -1024,16 +1064,19 @@ async function fetchPersonalRecords() {
   const client = getStudentClient();
   if (!client || !authSession) return;
 
+  const userId=authSession.user.id;
   try {
     const [attemptResult, assignmentResult, lessonResult] = await Promise.all([
       client
         .from("review_attempts")
         .select("id,client_attempt_id:client_attempt_key,lesson_id,first_score,max_score,started_at,completed_at,answers:answer_snapshot, lesson:review_lessons(slug,title_en,title_ja,lesson_date)")
+        .eq("user_id", userId)
         .order("started_at", { ascending: false })
         .limit(200),
       client
         .from("review_assignments")
         .select("id,lesson_id,student_id,status,note,created_at, lesson:review_lessons(slug,title_en,title_ja,lesson_date)")
+        .eq("student_id", userId)
         .order("created_at", { ascending: false })
         .limit(100),
       client
@@ -1044,6 +1087,7 @@ async function fetchPersonalRecords() {
         .limit(100),
     ]);
 
+    if(authSession?.user?.id!==userId)return;
     if (attemptResult.error) throw attemptResult.error;
     remoteAttempts = Array.isArray(attemptResult.data) ? attemptResult.data : [];
 
@@ -1053,8 +1097,10 @@ async function fetchPersonalRecords() {
       const fallback = await client
         .from("review_assignments")
         .select("*")
+        .eq("student_id", userId)
         .order("created_at", { ascending: false })
         .limit(100);
+      if(authSession?.user?.id!==userId)return;
       if (fallback.error) throw fallback.error;
       remoteAssignments = Array.isArray(fallback.data) ? fallback.data : [];
     }
@@ -1493,6 +1539,7 @@ async function renderLearnerProgress() {
 async function refreshStudentVisibility({ refresh = false } = {}) {
   currentHubAccess = await loadStudentAccess({ refresh });
   applyStudentFeatureVisibility(currentHubAccess);
+  void loadHomePlan(currentHubAccess);
   const announcements = document.querySelector("#studentAnnouncements");
   if (!currentHubAccess.authenticated || !featureAllowed(currentHubAccess, "show_announcements")) {
     if (announcements) announcements.hidden = true;
@@ -1546,6 +1593,7 @@ function finishLegacyRouteTransition() {
 async function initialise() {
   // Bind visible controls before any session or network lookup so an expired
   // browser session can never leave the page looking ready but unresponsive.
+  mountCafe(document.querySelector('#cafePractice'));
   populateNativeLanguages();
   bindSettings();
   bindFilters();

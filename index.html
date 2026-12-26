@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="/src/styles.css?v=20260911-mobile2">
   <link rel="icon" type="image/png" sizes="192x192" href="/assets/app-icon-192.png">
 <link rel="stylesheet" href="/src/note-notifications.css?v=20260915-practice">
+  <link rel="stylesheet" href="/src/today.css">
 </head>
 <body data-page="general" class="home-portal">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -69,34 +70,37 @@
   </button>
 
   <main id="main">
-    <section class="hero hero-arrival shell" data-student-feature="show_dashboard">
-      <div class="hero-copy"><p class="home-greeting" id="homeGreeting">YOUR ENGLISH, EVERY DAY · 今日も、英語を少しずつ。</p>
-
-        <h1 class="ui-en-heading hero-wordmark">A little practice.<br><em>A lot more confidence.</em></h1>
-        <h1 class="ui-ja-heading hero-wordmark" lang="ja">今日のひと練習が、<br><em>明日の「話せた！」に。</em></h1>
-        <p class="hero-lead en hero-reveal hero-reveal-2">Review the English from your actual lessons, practise for five minutes or go deeper, and get personal feedback when you need it.</p>
-        <p class="hero-lead jp hero-reveal hero-reveal-2" lang="ja">実際に習った英語を、5分のショート練習でも、じっくり復習でも。必要なときはTahmidの個別添削まで、一つの場所で続けられます。</p>
-        <div class="hero-actions">
-          <a class="primary-btn feature-link" href="/lessons" target="_blank" rel="noopener" data-student-feature="show_trial_cta"><span class="feature-icon" aria-hidden="true">▶</span><span><b data-ui-en="Try two free lessons" data-ui-ja="2レッスンを無料体験">Try two free lessons</b><small data-ui-en="No payment needed" data-ui-ja="支払い不要">No payment needed</small></span></a>
-          <a class="hero-tertiary-link" href="/learn" data-student-feature-any="show_words,show_phrases,show_phonics"><span data-ui-en="Open your Learning Library" data-ui-ja="自分の教材ライブラリを開く">Open your Learning Library</span><span aria-hidden="true">→</span></a>
-          <a class="hero-tertiary-link phrase-library-link" href="/phrases" data-student-feature-any="show_words,show_phrases"><span data-ui-en="Open your lesson phrasebook" data-ui-ja="レッスン単語帳を開く">Open your lesson phrasebook</span><span aria-hidden="true">→</span></a>
+    <section class="lesson-welcome shell" data-student-feature="show_dashboard">
+      <div class="lesson-copy">
+        <p id="homeGreeting" class="lesson-greeting">TAHMID ENGLISH CLUB</p>
+        <div id="visitorIntro">
+          <h1 class="ui-en-heading">From your lesson<br><em>to real life.</em></h1>
+          <h1 class="ui-ja-heading" lang="ja">レッスンの英語を<br><em>日常のひと言に。</em></h1>
+          <p class="en">Go back to what you learned with Tahmid. Listen, try a different reply and say it your way.</p>
+          <p class="jp" lang="ja">レッスンで習った英語を、今度は自分の言葉で。音を聞いて、場面に合うひと言を声に出してみましょう。</p>
+          <div class="lesson-buttons">
+            <a class="primary-btn feature-link" href="/lessons" target="_blank" rel="noopener" data-student-feature="show_trial_cta"><span data-ui-en="Try two free lessons" data-ui-ja="2レッスンを無料体験">Try two free lessons</span> ↗</a>
+            <a href="#account" class="lesson-login" data-ui-en="Sign in" data-ui-ja="ログイン">Sign in</a>
+          </div>
         </div>
+        <div id="todayHome" hidden></div>
       </div>
-      <div class="hero-panel" aria-label="Practice flow">
-        <p class="panel-kicker" data-ui-en="TODAY’S FLOW" data-ui-ja="今日の練習ステップ">TODAY’S FLOW</p>
-        <ol class="practice-flow">
-          <li><span>01</span><strong data-ui-en="Understand" data-ui-ja="理解する">Understand</strong><small data-ui-en="Meaning and form" data-ui-ja="意味と形">Meaning and form</small></li>
-          <li><span>02</span><strong data-ui-en="Listen" data-ui-ja="聞く">Listen</strong><small data-ui-en="US or UK voice" data-ui-ja="米国・英国の自然音声">US or UK voice</small></li>
-          <li><span>03</span><strong data-ui-en="Speak" data-ui-ja="話す">Speak</strong><small data-ui-en="Natural feedback" data-ui-ja="自然なフィードバック">Natural feedback</small></li>
-          <li><span>04</span><strong data-ui-en="Use it" data-ui-ja="使ってみる">Use it</strong><small data-ui-en="Real situations" data-ui-ja="実際の場面">Real situations</small></li>
-        </ol>
-      </div>
+      <section id="cafePractice" aria-label="Café conversation · カフェでの会話">
+        <div class="cafe-scene"><img src="/assets/cafe-window.svg" alt="" width="540" height="174" fetchpriority="high"></div>
+        <div class="cafe-body"></div>
+      </section>
     </section>
 
-    <section class="home-destinations shell" aria-label="Start learning">
-      <a class="destination-card destination-lessons" href="/lessons" target="_blank" rel="noopener" data-student-feature-any="show_review_lessons,show_homework"><span class="destination-number">01 / LESSONS</span><h2>Real lessons.<br><em>Ready to revisit.</em></h2><p>実際に学んだ英語を、もう一度。<br>レッスン一覧から今日の復習を選びましょう。</p><span class="destination-link">レッスン一覧を開く <b>↗</b></span></a>
-      <a class="destination-card destination-phrasebook" href="/phrases" data-student-feature-any="show_words,show_phrases"><span class="destination-number">02 / PHRASEBOOK</span><h2>The words<br><em>you want to keep.</em></h2><p>レッスン単語帳で、覚えたい英語を探す。<br>発音を聞いて、お気に入りに保存。</p><span class="destination-link">レッスン単語帳を開く <b>→</b></span></a>
-      <a class="destination-card destination-personal" href="/my-page" data-my-page-link><span class="destination-number">03 / MY PAGE</span><h2>Your space.<br><em>Your progress.</em></h2><p>プロフィール、お気に入り、先生のお知らせ。<br>あなたの学習を、一つの場所に。</p><span class="destination-link">マイページを開く <b>→</b></span></a>
+    <section class="home-destinations shell" aria-label="Study shortcuts · 学習メニュー">
+      <a href="/lessons" target="_blank" rel="noopener" data-student-feature-any="show_review_lessons,show_homework">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 6q7-2 13 2 6-4 13-2v21q-7-2-13 1-6-3-13-1ZM16 8v20M7 12l5 1m-5 5 5 1m8-6 5-1m-5 7 5-1"/></svg>
+        <span><strong>Lesson archive</strong><small lang="ja">過去のレッスンを復習</small></span><b aria-hidden="true">↗</b></a>
+      <a class="hero-tertiary-link phrase-library-link" href="/phrases" data-student-feature-any="show_words,show_phrases">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 22H7l-5 4V8q0-3 3-3h16q3 0 3 3v3M8 11h6M8 16h2"/><path d="M15 14h12q3 0 3 3v12l-5-4H15q-2 0-2-3v-5q0-3 2-3ZM18 20h7"/></svg>
+        <span><strong>Phrasebook</strong><small lang="ja">使いたい表現を探す</small></span><b aria-hidden="true">→</b></a>
+      <a href="/my-page#favorites" data-my-page-link>
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 5q0-2 2-2h14q2 0 2 2v24l-9-6-9 6Z"/><path d="M16 17c-10-6-3-11 0-7 3-4 10 1 0 7Z"/></svg>
+        <span><strong>My favorites</strong><small lang="ja">保存した英語を見直す</small></span><b aria-hidden="true">→</b></a>
     </section>
     <section class="metrics shell" aria-label="Library summary" data-student-feature="show_dashboard" data-reveal>
       <article><strong id="publishedCount">31</strong><span data-ui-en="Published lessons" data-ui-ja="公開レッスン">Published lessons</span></article>

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 174" fill="none">
+  <defs>
+    <linearGradient id="sky" x2=".9" y2="1"><stop stop-color="#73c9c6"/><stop offset="1" stop-color="#e4edd5"/></linearGradient>
+    <linearGradient id="tea" x2="0" y2="1"><stop stop-color="#ffbe57"/><stop offset="1" stop-color="#c04f1f"/></linearGradient>
+    <pattern id="stripe" width="60" height="60" patternUnits="userSpaceOnUse">
+      <path fill="#fff0ca" d="M0 0h30v42q-15 16-30 0Z"/>
+      <path fill="#d46443" d="M30 0h30v42q-15 16-30 0Z"/>
+      <path fill="#471c1821" d="M0 34h60v8q-15 16-30 0-15 16-30 0Z"/>
+    </pattern>
+    <g id="building"><rect width="86" height="90" fill="#f5daac"/><path fill="#e18b5b" d="m-6 0 16-17h66l16 17Z"/><path stroke="#5c9388" stroke-width="11" stroke-dasharray="12 9" d="M7 16h75M7 40h75M7 64h75"/></g>
+    <g id="leaf"><path fill="currentColor" d="M0 0Q-20-17-6-39 11-26 0 0"/><path d="m0 0-5-27" stroke="#fff" opacity=".32"/></g>
+    <g id="cup"><ellipse cx="3" cy="4" rx="47" ry="6" fill="#c4784f"/><ellipse rx="42" ry="5" fill="#f7dec0"/><path d="M22-24c36-10 19 21-1 17" stroke="#fffcdf" stroke-width="6"/><path fill="#fff8dc" d="M-29-27h58Q28-8 14 0h-28Q-28-8-29-27"/><path fill="#f2bd93" d="M-29-27h14Q-14-9-5 0h-9q-14-8-15-27"/><ellipse cy="-27" rx="28" ry="6.5" fill="#863f27" stroke="#fff7de" stroke-width="3"/><path d="M-9-36q-6-5 0-10t-1-10M3-36q-6-5 0-11t-1-11" stroke="#fffcec" stroke-linecap="round" stroke-width="2"/></g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h540v174H0z"/>
+  <circle cx="147" cy="65" r="33" fill="#fff2bc"/>
+  <path d="M0 107q113-57 202-16t141-9 197 9v89H0" fill="#92bda5"/>
+  <use href="#building" x="20" y="93"/><use href="#building" x="110" y="114"/>
+  <use href="#building" x="336" y="106"/><use href="#building" x="430" y="85"/>
+  <g fill="#337c6e"><path d="M-5 115q18-44 53-18 6-40 43-21 35 13 20 59 44-24 61 3 31-13 66 20v22H0Z"/><path d="M324 174q-8-38 27-34 0-30 27-24 33-67 77-4 8-35 35-31l56 32v65Z"/></g>
+  <path d="M165 66q7-1 10 6 3-9 11-8m8 13q4-1 8 4 1-6 7-6" stroke="#175458" stroke-width="2" stroke-linecap="round"/>
+  <path d="M0 0h540v174h-24V0H24v174H0M66 0h11v174H66M451 0h11v174h-11" fill="#173f41"/>
+  <path d="M14 4h509v162H14Z" stroke="#e29a57" stroke-width="6"/>
+  <g stroke="#954432" stroke-width="9"><rect x="116" y="115" width="73" height="80" rx="33"/><rect x="358" y="114" width="73" height="80" rx="33"/></g>
+  <path d="M128 141h49m194 0h48" stroke="#e48450" stroke-width="14"/>
+  <path fill="url(#stripe)" d="M0 0h540v60H0z"/>
+  <g stroke="#163f43" stroke-width="3"><path d="M232 0v58M312 0v58"/><rect x="215" y="51" width="114" height="42" rx="8" fill="#16494a"/></g>
+  <rect x="218" y="54" width="108" height="36" rx="6" stroke="#eabe78"/>
+  <text x="274" y="80" text-anchor="middle" font-family="Georgia,serif" font-weight="bold" font-size="22" fill="#fff2c3" letter-spacing="4">CAFÉ</text>
+  <ellipse cx="270" cy="175" rx="153" ry="24" fill="#efab67"/>
+  <ellipse cx="270" cy="167" rx="142" ry="16" fill="#ffd28a"/>
+  <use href="#cup" transform="translate(210 161) scale(.78)"/>
+  <use href="#cup" transform="translate(331 162) scale(-.78 .78)"/>
+  <path d="M267 156v-40m2 26 10-19m-11 15-9-16" stroke="#426947" stroke-width="2"/>
+  <path d="M258 137h18l5 21q-13 6-27 0Z" fill="#419e93"/>
+  <circle cx="267" cy="115" r="7" fill="#ee623b"/><circle cx="280" cy="121" r="6" fill="#fff6d1"/><circle cx="255" cy="119" r="5" fill="#ffbc39"/>
+  <g transform="translate(24 180) scale(2.5)"><use href="#leaf" color="#0a4845" transform="rotate(-27)"/><use href="#leaf" color="#5f9b4f" transform="rotate(36)"/><use href="#leaf" color="#104f46" transform="rotate(72)"/></g>
+  <g transform="translate(518 180) scale(-2.8 2.8)"><use href="#leaf" color="#236556" transform="rotate(-11)"/><use href="#leaf" color="#113f3d" transform="rotate(25)"/><use href="#leaf" color="#95b850" transform="rotate(58)"/><use href="#leaf" color="#1d634b" transform="rotate(89)"/></g>
+</svg>
