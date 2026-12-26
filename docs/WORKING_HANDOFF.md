@@ -1,4 +1,8 @@
-# Working handoff — personal lesson journey (preview only)
+# Personal lesson journey — production release approved
+
+Owner approved main/Pages release after fixing speech. The former Microsoft WebSocket returned 403 before synthesis. Updated endpoint and request parameters, retaining Worker, voices, prosody and data boundaries. Worker version f74c21f5-6d76-4819-8690-0c704da65335 returned MP3 for both accents before promotion. Chrome playback through the production speech domain ended successfully (Ava 1.872s, Libby 2.52s). No database or account changes. The synthetic adapter is limited to the named preview branch.
+
+## Earlier preview checkpoint
 
 Branch `codex/personal-lesson-journey` from main `a6629b1`. Owner requires review before any production change. No migration, live account write, Worker, email, DNS or production deployment. Read-only ledger check matched the 16 entries below.
 

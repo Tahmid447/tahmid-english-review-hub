@@ -42,7 +42,9 @@ function socketFor(mode) {
 for (const mode of ['complete','malformed','early-close','timeout']) {
  const socket=socketFor(mode);
  const fetcher=async (requestUrl,options)=>{
-  assert.equal(requestUrl.hostname,'speech.platform.bing.com');
+  assert.equal(requestUrl.hostname,'api.msedgeservices.com');
+  assert.equal(requestUrl.pathname,'/tts/cognitiveservices/websocket/v1');
+  assert(requestUrl.searchParams.has('Ocp-Apim-Subscription-Key'));
   assert(!requestUrl.toString().includes('student'));
   assert(!('Authorization' in options.headers));
   assert.equal(options.redirect,'manual');

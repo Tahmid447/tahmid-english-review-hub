@@ -2,7 +2,7 @@
 // pinned edge-tts-universal 1.4.0 backend. No Node sockets, proxy or Netlify.
 import { DRM } from "edge-tts-universal/webworker";
 const CLIENT = "6A5AA1D4EAFF4E9FB37E23D68491D6F4"; // Public upstream client identifier, not an account secret.
-const VERSION = "143.0.3650.75";
+const VERSION = "159.0.4402.55";
 const escapeXML = text => text.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"})[c]);
 const id = () => crypto.randomUUID().replaceAll("-", "");
 
@@ -16,10 +16,10 @@ export async function synthesize(text, profile, { fetcher = fetch, timeoutMs = 1
     try { socket?.close(1000, "timeout"); } catch {}
   }, timeoutMs);
   try {
-    const url = new URL("https://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1");
-    url.search = new URLSearchParams({ TrustedClientToken: CLIENT, "Sec-MS-GEC": await DRM.generateSecMsGec(), "Sec-MS-GEC-Version": `1-${VERSION}`, ConnectionId: id() });
+    const url = new URL("https://api.msedgeservices.com/tts/cognitiveservices/websocket/v1");
+    url.search = new URLSearchParams({ "Ocp-Apim-Subscription-Key": CLIENT, "Sec-MS-GEC": await DRM.generateSecMsGec(), "Sec-MS-GEC-Version": `1-${VERSION}`, ConnectionId: id() });
     const response = await fetcher(url, {
-      headers: DRM.headersWithMuid({ Upgrade: "websocket", Origin: "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold", "User-Agent": `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0`, "Accept-Language": "en-US,en;q=0.9", "Cache-Control": "no-cache" }),
+      headers: DRM.headersWithMuid({ Upgrade: "websocket", Origin: "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold", "User-Agent": `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0`, "Accept-Language": "en-US,en;q=0.9", "Cache-Control": "no-cache" }),
       signal: controller.signal,
       redirect: "manual",
     });
