@@ -2,7 +2,20 @@ import { VOICE_PROFILES, SPEECH_PROFILE_VERSION, createSpeechRequest } from "../
 import { synthesize } from "./synthesize.js";
 const origins = new Set(["https://tahmidenglishhub.dpdns.org", "https://tahmid-english-hub.pages.dev"]);
 const expose = "X-Review-Voice, X-Review-Voice-Id, X-Review-Speech-Profile, X-Review-Rate, X-Review-Pitch, X-Review-Volume, X-Review-Speech-Hosting";
-export async function handleSpeech(request, env, generate = synthesize) {
+// Some upstream sessions close before a complete MP3 arrives. Keep retries
+// sequential, inside the browser's 11.5s timeout and a single rate-limit check.
+export async function generateSpeech(text, profile, attempt = synthesize) {
+  const deadline = Date.now() + 10000;
+  for (let i = 0; ; i++) {
+    try {
+      return await attempt(text, profile, { timeoutMs: Math.max(1, deadline - Date.now()) });
+    } catch (error) {
+      if (i >= 3 || deadline - Date.now() < 1800) throw error;
+      await new Promise(resolve => setTimeout(resolve, 100 * (i + 1)));
+    }
+  }
+}
+export async function handleSpeech(request, env, generate = generateSpeech) {
   const url = new URL(request.url);
   const origin = request.headers.get("Origin");
   const allowed = !origin || origins.has(origin) || /^https:\/\/[a-z0-9-]+\.tahmid-english-hub\.pages\.dev$/.test(origin);

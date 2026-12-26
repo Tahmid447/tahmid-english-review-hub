@@ -1,5 +1,15 @@
 import assert from 'node:assert/strict';
-import { handleSpeech } from '../workers/speech/index.js';
+import { handleSpeech, generateSpeech } from '../workers/speech/index.js';
+let tries=0;
+assert.equal(await generateSpeech('Hello',VOICE_PROFILES.gb,async (_,voice,{timeoutMs})=>{
+  assert.equal(voice,VOICE_PROFILES.gb);
+  assert(timeoutMs<=10000);
+  if(++tries<3)throw Error('Interrupted');
+  return 'complete';
+}),'complete');
+tries=0;
+await assert.rejects(generateSpeech('Hello',VOICE_PROFILES.us,async()=>{tries++;throw Error('Unavailable');}));
+assert.equal(tries,4);
 import { synthesize } from '../workers/speech/synthesize.js';
 import { createSpeechRequest, validateSpeechResponse, VOICE_PROFILES } from '../src/speech-contract.js';
 const url='https://speech.tahmidenglishhub.dpdns.org/api/natural-speech';
