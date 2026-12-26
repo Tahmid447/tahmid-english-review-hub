@@ -16,7 +16,9 @@ export function prepareReview(dist) {
     .replace("form-action 'self'", "form-action 'none'");
   if(headers.includes('supabase.co') || !headers.includes("connect-src 'self' https://speech.tahmidenglishhub.dpdns.org;"))
     throw new Error('Review environment must block live data.');
-  write('_headers',headers+'\n/*\n  X-Robots-Tag: noindex, nofollow\n');
+  // Pages replaces duplicate wildcard sections. Keep all policies together.
+  if (headers.split('\n').filter(line=>line==='/*').length!==1) throw new Error('Expected one global header rule.');
+  write('_headers',headers.replace('/*\n','/*\n  X-Robots-Tag: noindex, nofollow\n'));
   const banner=`<aside style="display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 19px;background:#fff1ce;color:#493913;padding:9px 12px;font:600 13px/1.5 system-ui;text-align:center">
     <span>PREVIEW · 架空の例文のみ使用してください。保存・公開不可。発音時は英文を音声サービスへ送信します。</span>
     <a style="text-decoration:underline" href="/?guest=1">体験</a>

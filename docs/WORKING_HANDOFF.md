@@ -6,6 +6,8 @@ Home and My Page use existing note journey/overview and scoped curriculum progre
 
 Only this exact CF_PAGES_BRANCH swaps in synthetic data, disables real auth and blocks Supabase via CSP. Preview paths: /?guest=1, /, /my-page, /my-page?practice=due#practice, /teacher?studio=insights. Use fictional text only. Speech still uses the existing Worker. Local checks: test-today, test-recall, test-teacher-prep, teacher i18n, learner platform, learning experience, Cloudflare output and Chrome learner/teacher flows. Real authenticated saves, physical devices and production rollout remain out of scope.
 
+Hosted review found the existing speech endpoint returning 502 for both US and UK requests including the production Origin. No speech Worker changes. The preview noindex header belongs in the original global rule so Pages retains the CSP.
+
 # Working handoff — October 7, 2026
 
 ## October 7 - Cross-level practice collection and lesson links (published)
